@@ -1,0 +1,49 @@
+name: Build Mobile IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/mobile-ipa-20261221
+
+jobs:
+  ios:
+    name: Build unsigned iOS IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: kode/apps/mobile
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build iOS app without code signing
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          app_path="build/ios/iphoneos/Runner.app"
+          test -d "$app_path"
+          rm -rf build/ios/ipa-unsigned
+          mkdir -p build/ios/ipa-unsigned/Payload
+          cp -R "$app_path" build/ios/ipa-unsigned/Payload/
+          (
+            cd build/ios/ipa-unsigned
+            zip -qry ../KodeMobile-unsigned.ipa Payload
+          )
+          ls -lh build/ios/KodeMobile-unsigned.ipa
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: kode-mobile-ipa
+          path: kode/apps/mobile/build/ios/KodeMobile-unsigned.ipa
+          if-no-files-found: error
